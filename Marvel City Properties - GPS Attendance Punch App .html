@@ -1,0 +1,1778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Marvel City Properties | GPS Attendance Punch</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tone.js for subtle synthesized audio feedback on punch -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Smooth custom scrollbar and subtle pulse ring */
+    body {
+      font-family: 'Inter', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.85); opacity: 0.85; }
+      70% { transform: scale(1.6); opacity: 0; }
+      100% { transform: scale(1.6); opacity: 0; }
+    }
+    .gps-pulse::before {
+      content: '';
+      position: absolute;
+      inset: -3px;
+      border-radius: 9999px;
+      background-color: inherit;
+      animation: pulse-ring 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col antialiased selection:bg-emerald-200 selection:text-emerald-900">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md pointer-events-none flex flex-col gap-2"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="bg-emerald-900 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <!-- Brand Identity -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-emerald-300" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        </div>
+        <div class="truncate">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight text-white truncate">Marvel City Properties</h1>
+          <p class="text-[11px] text-emerald-200/90 font-medium truncate">GPS Field &amp; Office Attendance</p>
+        </div>
+      </div>
+
+      <!-- Mode Switcher (Staff View vs Admin Log View) -->
+      <div class="bg-emerald-950/70 p-1 rounded-xl border border-emerald-700/50 flex items-center shrink-0">
+        <button id="tab-staff" type="button" onclick="switchView('staff')"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-emerald-500 text-white shadow-sm">
+          Staff Punch
+        </button>
+        <button id="tab-admin" type="button" onclick="switchView('admin')"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-emerald-200 hover:text-white">
+          Admin Logs
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 w-full max-w-5xl mx-auto px-4 py-5 pb-12">
+
+    <!-- ========================================================= -->
+    <!-- VIEW 1: STAFF PUNCH VIEW                                  -->
+    <!-- ========================================================= -->
+    <section id="view-staff" class="space-y-5">
+
+      <!-- Step 1: Frictionless Staff Selector Card -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200/70">Active Team Member</span>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900 mt-1">Select or Enter Your Name</h2>
+          </div>
+          <div id="live-clock" class="text-right">
+            <div id="clock-time" class="text-sm sm:text-base font-extrabold text-slate-800 tabular-nums">--:--:--</div>
+            <div id="clock-date" class="text-[11px] font-medium text-slate-500">Loading date...</div>
+          </div>
+        </div>
+
+        <!-- Quick-Select Presets -->
+        <div class="flex flex-wrap gap-2 mb-3" id="preset-buttons">
+          <button type="button" onclick="selectStaffPreset('Sales Executive 1')" class="preset-btn px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-400 hover:bg-emerald-50 transition-all">
+            Sales Executive 1
+          </button>
+          <button type="button" onclick="selectStaffPreset('Sales Executive 2')" class="preset-btn px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-400 hover:bg-emerald-50 transition-all">
+            Sales Executive 2
+          </button>
+          <button type="button" onclick="selectStaffPreset('Site Supervisor')" class="preset-btn px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-400 hover:bg-emerald-50 transition-all">
+            Site Supervisor
+          </button>
+          <button type="button" onclick="selectStaffPreset('Office Staff')" class="preset-btn px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-400 hover:bg-emerald-50 transition-all">
+            Office Staff
+          </button>
+        </div>
+
+        <!-- Custom Name Input -->
+        <div class="relative">
+          <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
+            <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+            </svg>
+          </div>
+          <input id="staff-name-input" type="text" placeholder="Enter your name (e.g., Karthik R. or Arun Kumar)"
+            oninput="handleStaffNameChange(this.value)"
+            class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all" />
+        </div>
+      </div>
+
+      <!-- Step 2: Live GPS Telemetry & Geofence Detection Card -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 space-y-4">
+        <!-- GPS Status Header -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <span id="gps-dot" class="relative w-3 h-3 rounded-full bg-amber-500 gps-pulse shrink-0"></span>
+            <div>
+              <h3 id="gps-status-title" class="text-sm font-bold text-slate-900">Acquiring Live GPS Signal...</h3>
+              <p id="gps-status-sub" class="text-xs text-slate-500">Requesting device location permissions</p>
+            </div>
+          </div>
+
+          <button type="button" onclick="refreshGPS()"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 text-xs font-semibold transition-all">
+            <svg id="refresh-icon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            Refresh GPS
+          </button>
+        </div>
+
+        <!-- Simulate GPS Fallback Bar (Useful on Desktop / Indoors) -->
+        <div class="bg-slate-50 border border-slate-200/90 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+            <input id="sim-toggle" type="checkbox" onchange="toggleSimulation(this.checked)"
+              class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300" />
+            <span class="text-xs font-semibold text-slate-700">Simulate GPS Location <span class="text-slate-400 font-normal">(for indoor/desktop testing)</span></span>
+          </label>
+
+          <select id="sim-preset-select" onchange="applySimulatedLocation(this.value)" disabled
+            class="text-xs font-medium bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-700 disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            <!-- Populated dynamically from geofence locations + Field Visit option -->
+          </select>
+        </div>
+
+        <!-- Coordinates & Accuracy Grid -->
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/70">
+            <div class="text-[11px] font-medium text-slate-500">Latitude</div>
+            <div id="disp-lat" class="text-xs sm:text-sm font-bold text-slate-800 tabular-nums mt-0.5">--.------</div>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/70">
+            <div class="text-[11px] font-medium text-slate-500">Longitude</div>
+            <div id="disp-lng" class="text-xs sm:text-sm font-bold text-slate-800 tabular-nums mt-0.5">--.------</div>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/70">
+            <div class="text-[11px] font-medium text-slate-500">GPS Accuracy</div>
+            <div id="disp-acc" class="text-xs sm:text-sm font-bold text-slate-800 tabular-nums mt-0.5">-- m</div>
+          </div>
+        </div>
+
+        <!-- Geofence Detection Banner -->
+        <div id="zone-banner" class="rounded-xl p-3.5 border bg-slate-50 border-slate-200 flex items-start sm:items-center justify-between gap-3">
+          <div class="flex items-start gap-3">
+            <div id="zone-icon-box" class="w-9 h-9 rounded-xl bg-slate-200 text-slate-600 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+              </svg>
+            </div>
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span id="zone-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700">Waiting for GPS</span>
+                <span id="zone-distance" class="text-xs font-semibold text-slate-600"></span>
+              </div>
+              <p id="zone-detail" class="text-xs text-slate-600 mt-1">Distance to nearest Marvel City property or office will appear here.</p>
+            </div>
+          </div>
+
+          <a id="live-map-link" href="#" target="_blank" rel="noopener noreferrer"
+            class="hidden shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800 bg-white px-2.5 py-1.5 rounded-lg border border-emerald-200 shadow-xs">
+            <span>Map</span>
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+            </svg>
+          </a>
+        </div>
+
+        <!-- Distance Breakdown to All Configured Sites (Collapsible/Compact) -->
+        <details class="group">
+          <summary class="text-xs font-semibold text-slate-500 hover:text-emerald-700 cursor-pointer select-none flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+            View distance from all Marvel City sites &amp; office
+          </summary>
+          <div id="site-distances-list" class="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <!-- Populated dynamically -->
+          </div>
+        </details>
+      </div>
+
+      <!-- Step 3: Punch Action & Note Card -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 space-y-4">
+        <div>
+          <label for="punch-note" class="block text-xs font-bold text-slate-700 mb-1.5">
+            Optional Note / Activity Tag
+          </label>
+          <div class="flex flex-wrap gap-1.5 mb-2">
+            <button type="button" onclick="setQuickNote('Office Duty')" class="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-600 transition-colors">Office Duty</button>
+            <button type="button" onclick="setQuickNote('Client Site Visit')" class="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-600 transition-colors">Client Site Visit</button>
+            <button type="button" onclick="setQuickNote('Layout Inspection')" class="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-600 transition-colors">Layout Inspection</button>
+            <button type="button" onclick="setQuickNote('Registration / Bank Work')" class="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-600 transition-colors">Registration / Bank Work</button>
+          </div>
+          <input id="punch-note" type="text" placeholder="e.g., Client visit at Vayalur Phase 2, Plot #14..."
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500" />
+        </div>
+
+        <!-- Prominent PUNCH IN / PUNCH OUT Buttons -->
+        <div class="grid grid-cols-2 gap-3 pt-1">
+          <button id="btn-punch-in" type="button" onclick="recordPunch('IN')"
+            class="flex flex-col items-center justify-center py-4 px-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-bold shadow-md shadow-emerald-600/20 transition-all cursor-pointer">
+            <div class="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center mb-1.5">
+              <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" />
+              </svg>
+            </div>
+            <span class="text-sm sm:text-base tracking-wide">PUNCH IN</span>
+            <span class="text-[11px] font-medium text-emerald-100 mt-0.5">Start Shift / Check-In</span>
+          </button>
+
+          <button id="btn-punch-out" type="button" onclick="recordPunch('OUT')"
+            class="flex flex-col items-center justify-center py-4 px-3 rounded-2xl bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white font-bold shadow-md shadow-rose-600/20 transition-all cursor-pointer">
+            <div class="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center mb-1.5">
+              <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+              </svg>
+            </div>
+            <span class="text-sm sm:text-base tracking-wide">PUNCH OUT</span>
+            <span class="text-[11px] font-medium text-rose-100 mt-0.5">End Shift / Check-Out</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Step 4: Today's Shift Summary Card -->
+      <div class="bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-2xl shadow-sm p-4 sm:p-5">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <span class="text-[11px] uppercase tracking-wider font-semibold text-emerald-400">Today's Shift Summary</span>
+            <h3 id="shift-staff-label" class="text-sm sm:text-base font-bold text-white mt-0.5">Select a staff member</h3>
+          </div>
+          <span id="shift-status-pill" class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-700 text-slate-300">
+            Not Punched In
+          </span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5 text-center">
+          <div class="bg-white/5 border border-white/10 rounded-xl p-2.5">
+            <div class="text-[11px] text-slate-400">First Punch In</div>
+            <div id="shift-in-time" class="text-xs sm:text-sm font-bold text-emerald-300 mt-0.5 tabular-nums">--:--</div>
+          </div>
+          <div class="bg-white/5 border border-white/10 rounded-xl p-2.5">
+            <div class="text-[11px] text-slate-400">Last Punch Out</div>
+            <div id="shift-out-time" class="text-xs sm:text-sm font-bold text-rose-300 mt-0.5 tabular-nums">--:--</div>
+          </div>
+          <div class="bg-white/5 border border-white/10 rounded-xl p-2.5">
+            <div class="text-[11px] text-slate-400">Work Duration</div>
+            <div id="shift-duration" class="text-xs sm:text-sm font-bold text-white mt-0.5 tabular-nums">0h 00m</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 5: Staff Member's Recent Punch History -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm sm:text-base font-bold text-slate-900">Your Recent Punches</h3>
+          <span id="staff-history-count" class="text-xs font-semibold text-slate-500">0 records</span>
+        </div>
+        <div id="staff-history-list" class="space-y-2.5">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 2: ADMIN LOG & GEOFENCE MANAGEMENT VIEW              -->
+    <!-- ========================================================= -->
+    <section id="view-admin" class="hidden space-y-5">
+
+      <!-- Admin Header Actions -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">Management Console</span>
+          <h2 class="text-lg font-bold text-slate-900 mt-1">Attendance &amp; Field Visit Logs</h2>
+          <p class="text-xs text-slate-500">Verify GPS coordinates, geofence compliance, and export reports.</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="openLocationsModal()"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shadow-xs transition-all">
+            <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            Locations Config
+          </button>
+
+          <button type="button" onclick="exportCSV()"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-all">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            Export CSV
+          </button>
+
+          <button type="button" onclick="confirmClearDemoData()"
+            class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition-all">
+            Clear Demo Data
+          </button>
+        </div>
+      </div>
+
+      <!-- Summary KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
+          <div class="text-xs font-semibold text-slate-500">Total Punches Today</div>
+          <div id="kpi-total-today" class="text-2xl font-extrabold text-slate-900 mt-1 tabular-nums">0</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">IN &amp; OUT records</div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
+          <div class="text-xs font-semibold text-slate-500">Active Staff On-Duty</div>
+          <div id="kpi-active-staff" class="text-2xl font-extrabold text-emerald-600 mt-1 tabular-nums">0</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">Currently punched in</div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
+          <div class="text-xs font-semibold text-slate-500">In-Zone Punches</div>
+          <div id="kpi-in-zone" class="text-2xl font-extrabold text-teal-600 mt-1 tabular-nums">0</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">Office or Project Sites</div>
+        </div>
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
+          <div class="text-xs font-semibold text-slate-500">Field / Site Visits</div>
+          <div id="kpi-field-visits" class="text-2xl font-extrabold text-amber-600 mt-1 tabular-nums">0</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">Out-of-zone locations</div>
+        </div>
+      </div>
+
+      <!-- Filter Controls -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4">
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div>
+            <label for="filter-date" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Date</label>
+            <input id="filter-date" type="date" onchange="renderAdminLogs()"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label for="filter-staff" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Staff Name</label>
+            <select id="filter-staff" onchange="renderAdminLogs()"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="ALL">All Staff Members</option>
+            </select>
+          </div>
+          <div>
+            <label for="filter-type" class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Punch Type</label>
+            <select id="filter-type" onchange="renderAdminLogs()"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+              <option value="ALL">All (Punch In &amp; Out)</option>
+              <option value="IN">Punch In Only</option>
+              <option value="OUT">Punch Out Only</option>
+            </select>
+          </div>
+          <div class="flex items-end">
+            <button type="button" onclick="resetAdminFilters()"
+              class="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors">
+              Show All Logs
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Attendance Logs List / Table -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+        <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
+          <h3 class="text-sm font-bold text-slate-900">Attendance Punch Records</h3>
+          <span id="admin-logs-count" class="text-xs font-semibold text-slate-500">0 entries</span>
+        </div>
+
+        <!-- Desktop Table View (md and up) -->
+        <div class="hidden md:block overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                <th class="py-3 px-4">Staff Member</th>
+                <th class="py-3 px-4">Type</th>
+                <th class="py-3 px-4">Date &amp; Time</th>
+                <th class="py-3 px-4">Zone Status</th>
+                <th class="py-3 px-4">GPS Coordinates</th>
+                <th class="py-3 px-4">Note</th>
+                <th class="py-3 px-4 text-right">Map</th>
+              </tr>
+            </thead>
+            <tbody id="admin-table-body" class="divide-y divide-slate-100 text-xs">
+              <!-- Populated dynamically -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Mobile Card List View (< md) -->
+        <div id="admin-mobile-cards" class="md:hidden divide-y divide-slate-100">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- MODAL: LOCATIONS GEOFENCE CONFIGURATOR                    -->
+  <!-- ========================================================= -->
+  <div id="locations-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <!-- Modal Header -->
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Office &amp; Project Sites Geofence Config</h3>
+          <p class="text-xs text-slate-500">Staff punching within the radius are marked <span class="text-emerald-700 font-semibold">In-Zone</span>.</p>
+        </div>
+        <button type="button" onclick="closeLocationsModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Modal Scrollable Content -->
+      <div class="p-5 overflow-y-auto space-y-5 flex-1">
+        <!-- Add / Edit Location Form -->
+        <form id="location-form" onsubmit="saveLocation(event)" class="bg-emerald-50/60 border border-emerald-200/80 rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 id="loc-form-title" class="text-xs font-bold uppercase tracking-wider text-emerald-800">Add New Site / Office Location</h4>
+            <button type="button" onclick="fillCurrentGPSIntoForm()"
+              class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold shadow-xs transition-colors">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+              </svg>
+              Use My Current GPS
+            </button>
+          </div>
+
+          <input type="hidden" id="loc-edit-id" value="" />
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="sm:col-span-2">
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">Location / Layout Name</label>
+              <input id="loc-name" type="text" required placeholder="e.g., Site 5 - Manapparai Layout"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">Latitude</label>
+              <input id="loc-lat" type="number" step="any" required placeholder="10.8278"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">Longitude</label>
+              <input id="loc-lng" type="number" step="any" required placeholder="78.6938"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 mb-1">Geofence Radius (meters)</label>
+              <input id="loc-radius" type="number" min="20" max="5000" value="200" required
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div class="flex items-end gap-2">
+              <button type="submit" class="flex-1 py-2 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-colors">
+                Save Location
+              </button>
+              <button id="loc-cancel-edit" type="button" onclick="resetLocationForm()" class="hidden py-2 px-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold">
+                Cancel
+              </button>
+            </div>
+          </div>
+        </form>
+
+        <!-- Configured Locations List -->
+        <div>
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">Configured Geofence Zones</h4>
+          <div id="locations-list" class="space-y-2">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between">
+        <button type="button" onclick="restoreDefaultLocations()" class="text-xs font-semibold text-slate-500 hover:text-slate-800">
+          Restore Default Trichy Sites
+        </button>
+        <button type="button" onclick="closeLocationsModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-white text-xs font-semibold">
+          Done
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- CONFIRMATION DIALOG MODAL (NO window.confirm USED)        -->
+  <!-- ========================================================= -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-sm w-full p-5 space-y-4">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+        </div>
+        <div>
+          <h4 class="text-sm font-bold text-slate-900">Clear All Attendance Logs?</h4>
+          <p class="text-xs text-slate-600 mt-1">This will remove all demo and test punch records from this browser's storage. Geofence site locations will remain intact.</p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeConfirmModal()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">
+          Cancel
+        </button>
+        <button type="button" onclick="executeClearData()" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">
+          Yes, Clear Logs
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- APPLICATION JAVASCRIPT LOGIC                              -->
+  <!-- ========================================================= -->
+  <script>
+    /**
+     * Storage Keys & Default Geofence Locations for Marvel City Properties (Trichy, TN)
+     */
+    const STORAGE_KEYS = {
+      LOGS: 'marvel_city_attendance_logs_v1',
+      LOCATIONS: 'marvel_city_geofence_locations_v1',
+      ACTIVE_STAFF: 'marvel_city_active_staff_v1',
+    };
+
+    const DEFAULT_LOCATIONS = [
+      {
+        id: 'loc-hq',
+        name: 'Head Office - Chathiram Bus Stand, Trichy',
+        lat: 10.8305,
+        lng: 78.6928,
+        radius: 200,
+      },
+      {
+        id: 'loc-site-1',
+        name: 'Site 1 - Kalkandarkottai',
+        lat: 10.7932,
+        lng: 78.7365,
+        radius: 200,
+      },
+      {
+        id: 'loc-site-2',
+        name: 'Site 2 - Vayalur',
+        lat: 10.8174,
+        lng: 78.6272,
+        radius: 200,
+      },
+      {
+        id: 'loc-site-3',
+        name: 'Site 3 - Panjapur',
+        lat: 10.7538,
+        lng: 78.6594,
+        radius: 200,
+      },
+      {
+        id: 'loc-site-4',
+        name: 'Site 4 - Green Garden Farmland',
+        lat: 10.7215,
+        lng: 78.6180,
+        radius: 200,
+      },
+    ];
+
+    /**
+     * Application State
+     */
+    let state = {
+      currentView: 'staff',
+      activeStaff: localStorage.getItem(STORAGE_KEYS.ACTIVE_STAFF) || 'Sales Executive 1',
+      locations: [],
+      logs: [],
+      gps: {
+        lat: null,
+        lng: null,
+        accuracy: null,
+        source: 'live', // 'live' | 'simulated'
+        error: null,
+      },
+      watchId: null,
+      isSimulated: false,
+    };
+
+    /**
+     * Helper: Format YYYY-MM-DD in local timezone
+     */
+    function getLocalDateStr(dateObj = new Date()) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    /**
+     * Helper: Format readable time (e.g., 09:32 AM)
+     */
+    function formatTime12h(isoString) {
+      const d = new Date(isoString);
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    /**
+     * Helper: Format readable date (e.g., 15 Dec 2026)
+     */
+    function formatDateShort(isoString) {
+      const d = new Date(isoString);
+      return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+
+    /**
+     * Haversine Formula: Calculate distance in meters between two GPS coordinates
+     */
+    function calculateDistanceMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371e3; // Earth radius in meters
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const phi1 = toRad(lat1);
+      const phi2 = toRad(lat2);
+      const deltaPhi = toRad(lat2 - lat1);
+      const deltaLambda = toRad(lon2 - lon1);
+
+      const a =
+        Math.sin(deltaPhi / 2) * Math.sin(deltaPhi / 2) +
+        Math.cos(phi1) * Math.cos(phi2) * Math.sin(deltaLambda / 2) * Math.sin(deltaLambda / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+      return Math.round(R * c);
+    }
+
+    /**
+     * Format meters into readable meters or kilometers
+     */
+    function formatDistance(meters) {
+      if (meters < 1000) return `${meters} m`;
+      return `${(meters / 1000).toFixed(2)} km`;
+    }
+
+    /**
+     * Evaluate current GPS coordinates against all configured geofence locations
+     */
+    function evaluateGeofence(lat, lng) {
+      if (lat === null || lng === null || !state.locations.length) {
+        return {
+          inZone: false,
+          matchedLocation: null,
+          nearestLocation: null,
+          nearestDistance: null,
+          allDistances: [],
+        };
+      }
+
+      const allDistances = state.locations
+        .map((loc) => ({
+          ...loc,
+          distance: calculateDistanceMeters(lat, lng, loc.lat, loc.lng),
+        }))
+        .sort((a, b) => a.distance - b.distance);
+
+      const nearest = allDistances[0];
+      const inZoneMatch = allDistances.find((item) => item.distance <= item.radius);
+
+      return {
+        inZone: Boolean(inZoneMatch),
+        matchedLocation: inZoneMatch || null,
+        nearestLocation: nearest,
+        nearestDistance: nearest ? nearest.distance : null,
+        allDistances,
+      };
+    }
+
+    /**
+     * Initialize Locations and Pre-populated Sample Logs
+     */
+    function initData() {
+      try {
+        const savedLocs = localStorage.getItem(STORAGE_KEYS.LOCATIONS);
+        state.locations = savedLocs ? JSON.parse(savedLocs) : [...DEFAULT_LOCATIONS];
+        if (!savedLocs) {
+          localStorage.setItem(STORAGE_KEYS.LOCATIONS, JSON.stringify(state.locations));
+        }
+
+        const savedLogs = localStorage.getItem(STORAGE_KEYS.LOGS);
+        if (savedLogs) {
+          state.logs = JSON.parse(savedLogs);
+        } else {
+          state.logs = generateInitialDemoLogs();
+          localStorage.setItem(STORAGE_KEYS.LOGS, JSON.stringify(state.logs));
+        }
+      } catch (err) {
+        console.error('Storage initialization fallback:', err);
+        state.locations = [...DEFAULT_LOCATIONS];
+        state.logs = generateInitialDemoLogs();
+      }
+    }
+
+    /**
+     * Generate realistic sample logs for today so Admin View looks populated immediately
+     */
+    function generateInitialDemoLogs() {
+      const now = new Date();
+      const makeTodayTime = (hours, minutes) => {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hours, minutes, 12);
+        // Ensure sample timestamps are not in the future relative to current clock
+        if (d > now) {
+          d.setDate(d.getDate() - 1);
+        }
+        return d.toISOString();
+      };
+
+      return [
+        {
+          id: 'demo-1',
+          staffName: 'Office Staff',
+          type: 'IN',
+          timestamp: makeTodayTime(9, 15),
+          lat: 10.8306,
+          lng: 78.6929,
+          accuracy: 14,
+          inZone: true,
+          zoneLabel: 'Head Office - Chathiram Bus Stand, Trichy',
+          distanceMeters: 16,
+          note: 'Office Duty - Front Desk & Leads',
+        },
+        {
+          id: 'demo-2',
+          staffName: 'Site Supervisor',
+          type: 'IN',
+          timestamp: makeTodayTime(9, 32),
+          lat: 10.7934,
+          lng: 78.7363,
+          accuracy: 18,
+          inZone: true,
+          zoneLabel: 'Site 1 - Kalkandarkottai',
+          distanceMeters: 31,
+          note: 'Layout Inspection & Road Marking',
+        },
+        {
+          id: 'demo-3',
+          staffName: 'Sales Executive 1',
+          type: 'IN',
+          timestamp: makeTodayTime(10, 5),
+          lat: 10.8172,
+          lng: 78.6275,
+          accuracy: 22,
+          inZone: true,
+          zoneLabel: 'Site 2 - Vayalur',
+          distanceMeters: 39,
+          note: 'Client Site Visit - Corner Plot Inquiry',
+        },
+        {
+          id: 'demo-4',
+          staffName: 'Sales Executive 2',
+          type: 'IN',
+          timestamp: makeTodayTime(10, 45),
+          lat: 10.8042,
+          lng: 78.6851,
+          accuracy: 26,
+          inZone: false,
+          zoneLabel: 'Field Visit / Out-of-Zone',
+          distanceMeters: 3040,
+          note: 'Client Meeting near Cantonment Bank',
+        },
+        {
+          id: 'demo-5',
+          staffName: 'Site Supervisor',
+          type: 'OUT',
+          timestamp: makeTodayTime(13, 15),
+          lat: 10.7933,
+          lng: 78.7366,
+          accuracy: 15,
+          inZone: true,
+          zoneLabel: 'Site 1 - Kalkandarkottai',
+          distanceMeters: 15,
+          note: 'Morning Site Check Completed',
+        },
+      ];
+    }
+
+    /**
+     * Synthesized Subtle Audio Beep using Tone.js (zero external URLs)
+     */
+    async function playPunchSound(type) {
+      try {
+        if (typeof Tone !== 'undefined') {
+          await Tone.start();
+          const synth = new Tone.Synth({
+            oscillator: { type: 'sine' },
+            envelope: { attack: 0.01, decay: 0.12, sustain: 0.05, release: 0.2 },
+          }).toDestination();
+          if (type === 'IN') {
+            synth.triggerAttackRelease('C5', '16n');
+            setTimeout(() => synth.triggerAttackRelease('G5', '16n'), 110);
+          } else {
+            synth.triggerAttackRelease('G4', '16n');
+            setTimeout(() => synth.triggerAttackRelease('C4', '16n'), 110);
+          }
+        }
+      } catch (e) {
+        // Ignore audio errors if blocked by browser autoplay policy
+      }
+    }
+
+    /**
+     * Show non-blocking Toast notification
+     */
+    function showToast(title, message, variant = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-900 text-white border-emerald-500',
+        error: 'bg-rose-900 text-white border-rose-500',
+        info: 'bg-slate-900 text-white border-slate-600',
+      };
+      toast.className = `pointer-events-auto rounded-2xl border-l-4 px-4 py-3 shadow-lg transition-all duration-300 transform translate-y-0 ${colors[variant] || colors.info}`;
+      toast.innerHTML = `
+        <div class="text-xs font-bold">${title}</div>
+        <div class="text-[11px] opacity-90 mt-0.5">${message}</div>
+      `;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3400);
+    }
+
+    /**
+     * View Switching (Staff View vs Admin Log View)
+     */
+    function switchView(view) {
+      state.currentView = view;
+      const staffView = document.getElementById('view-staff');
+      const adminView = document.getElementById('view-admin');
+      const tabStaff = document.getElementById('tab-staff');
+      const tabAdmin = document.getElementById('tab-admin');
+
+      if (view === 'staff') {
+        staffView.classList.remove('hidden');
+        adminView.classList.add('hidden');
+        tabStaff.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-emerald-500 text-white shadow-sm';
+        tabAdmin.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-emerald-200 hover:text-white';
+        renderStaffHistoryAndShift();
+      } else {
+        staffView.classList.add('hidden');
+        adminView.classList.remove('hidden');
+        tabAdmin.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-emerald-500 text-white shadow-sm';
+        tabStaff.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-emerald-200 hover:text-white';
+        populateStaffFilterDropdown();
+        renderAdminKPIs();
+        renderAdminLogs();
+      }
+    }
+
+    /**
+     * Staff Selection Handlers
+     */
+    function selectStaffPreset(name) {
+      state.activeStaff = name;
+      localStorage.setItem(STORAGE_KEYS.ACTIVE_STAFF, name);
+      document.getElementById('staff-name-input').value = name;
+      highlightActivePreset(name);
+      renderStaffHistoryAndShift();
+    }
+
+    function handleStaffNameChange(val) {
+      state.activeStaff = val.trim();
+      localStorage.setItem(STORAGE_KEYS.ACTIVE_STAFF, state.activeStaff);
+      highlightActivePreset(state.activeStaff);
+      renderStaffHistoryAndShift();
+    }
+
+    function highlightActivePreset(name) {
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        if (btn.textContent.trim() === name) {
+          btn.className = 'preset-btn px-3 py-2 rounded-xl text-xs font-bold border border-emerald-600 bg-emerald-600 text-white shadow-xs transition-all';
+        } else {
+          btn.className = 'preset-btn px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-400 hover:bg-emerald-50 transition-all';
+        }
+      });
+    }
+
+    function setQuickNote(text) {
+      document.getElementById('punch-note').value = text;
+    }
+
+    /**
+     * Live Geolocation & Simulation Fallback Logic
+     */
+    function startLiveGPS() {
+      if (state.isSimulated) return;
+
+      updateGPSStatusUI('acquiring', 'Acquiring Live GPS Signal...', 'Waiting for device location fix');
+
+      if (!('geolocation' in navigator)) {
+        state.gps.error = 'Geolocation is not supported by this browser.';
+        updateGPSStatusUI('error', 'GPS Not Supported', 'Enable "Simulate GPS Location" below to test.');
+        return;
+      }
+
+      if (state.watchId !== null) {
+        navigator.geolocation.clearWatch(state.watchId);
+      }
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => handlePositionSuccess(pos),
+        (err) => handlePositionError(err),
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 }
+      );
+
+      state.watchId = navigator.geolocation.watchPosition(
+        (pos) => handlePositionSuccess(pos),
+        (err) => handlePositionError(err),
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
+      );
+    }
+
+    function refreshGPS() {
+      const icon = document.getElementById('refresh-icon');
+      icon.classList.add('animate-spin');
+      setTimeout(() => icon.classList.remove('animate-spin'), 700);
+
+      if (state.isSimulated) {
+        const select = document.getElementById('sim-preset-select');
+        applySimulatedLocation(select.value);
+        showToast('Simulated GPS Refreshed', 'Coordinates updated from selected preset.', 'info');
+      } else {
+        startLiveGPS();
+        showToast('Refreshing GPS', 'Requesting fresh satellite fix...', 'info');
+      }
+    }
+
+    function handlePositionSuccess(pos) {
+      if (state.isSimulated) return;
+      state.gps = {
+        lat: Number(pos.coords.latitude.toFixed(6)),
+        lng: Number(pos.coords.longitude.toFixed(6)),
+        accuracy: Math.round(pos.coords.accuracy || 15),
+        source: 'live',
+        error: null,
+      };
+      updateGPSStatusUI('ready', 'Live GPS Locked', 'Device satellite location active');
+      renderCoordinatesAndGeofence();
+    }
+
+    function handlePositionError(err) {
+      if (state.isSimulated) return;
+      let msg = 'Location permission denied or unavailable.';
+      if (err.code === 1) msg = 'Location permission blocked. Allow GPS or use Simulate toggle.';
+      if (err.code === 2) msg = 'GPS signal unavailable indoors. Try Simulate GPS toggle.';
+      if (err.code === 3) msg = 'GPS request timed out. Tap Refresh GPS or Simulate.';
+
+      state.gps.error = msg;
+      updateGPSStatusUI('error', 'Live GPS Unavailable', msg);
+    }
+
+    function updateGPSStatusUI(status, title, subtitle) {
+      const dot = document.getElementById('gps-dot');
+      const titleEl = document.getElementById('gps-status-title');
+      const subEl = document.getElementById('gps-status-sub');
+
+      titleEl.textContent = title;
+      subEl.textContent = subtitle;
+
+      if (status === 'ready') {
+        dot.className = 'relative w-3 h-3 rounded-full bg-emerald-500 gps-pulse shrink-0';
+      } else if (status === 'sim') {
+        dot.className = 'relative w-3 h-3 rounded-full bg-indigo-500 gps-pulse shrink-0';
+      } else if (status === 'error') {
+        dot.className = 'relative w-3 h-3 rounded-full bg-rose-500 shrink-0';
+      } else {
+        dot.className = 'relative w-3 h-3 rounded-full bg-amber-500 gps-pulse shrink-0';
+      }
+    }
+
+    /**
+     * Populate Simulation Dropdown from Configured Locations
+     */
+    function populateSimDropdown() {
+      const select = document.getElementById('sim-preset-select');
+      const currentVal = select.value;
+      select.innerHTML = '';
+
+      state.locations.forEach((loc) => {
+        const opt = document.createElement('option');
+        opt.value = loc.id;
+        opt.textContent = `Near ${loc.name}`;
+        select.appendChild(opt);
+      });
+
+      const fieldOpt = document.createElement('option');
+      fieldOpt.value = 'field-visit';
+      fieldOpt.textContent = 'Field Visit (Out-of-Zone - Trichy Central)';
+      select.appendChild(fieldOpt);
+
+      if (currentVal) select.value = currentVal;
+    }
+
+    function toggleSimulation(enabled) {
+      state.isSimulated = enabled;
+      const select = document.getElementById('sim-preset-select');
+      select.disabled = !enabled;
+
+      if (enabled) {
+        if (state.watchId !== null) {
+          navigator.geolocation.clearWatch(state.watchId);
+          state.watchId = null;
+        }
+        applySimulatedLocation(select.value);
+      } else {
+        state.gps.lat = null;
+        state.gps.lng = null;
+        startLiveGPS();
+      }
+    }
+
+    function applySimulatedLocation(presetId) {
+      if (!state.isSimulated) return;
+
+      if (presetId === 'field-visit') {
+        // Coordinates near Trichy Central Bus Stand (Out-of-Zone for testing Field Visit)
+        state.gps = {
+          lat: 10.7985,
+          lng: 78.6805,
+          accuracy: 12,
+          source: 'simulated',
+          error: null,
+        };
+      } else {
+        const loc = state.locations.find((l) => l.id === presetId) || state.locations[0];
+        if (loc) {
+          // Add slight realistic jitter (~15 meters)
+          const jitterLat = (Math.random() - 0.5) * 0.00025;
+          const jitterLng = (Math.random() - 0.5) * 0.00025;
+          state.gps = {
+            lat: Number((loc.lat + jitterLat).toFixed(6)),
+            lng: Number((loc.lng + jitterLng).toFixed(6)),
+            accuracy: 10,
+            source: 'simulated',
+            error: null,
+          };
+        }
+      }
+
+      updateGPSStatusUI('sim', 'Simulated GPS Active (Test Mode)', 'Using mock coordinates for testing');
+      renderCoordinatesAndGeofence();
+    }
+
+    /**
+     * Render Coordinates, Geofence Status, and Distances to All Sites
+     */
+    function renderCoordinatesAndGeofence() {
+      const { lat, lng, accuracy } = state.gps;
+      const dispLat = document.getElementById('disp-lat');
+      const dispLng = document.getElementById('disp-lng');
+      const dispAcc = document.getElementById('disp-acc');
+      const mapLink = document.getElementById('live-map-link');
+
+      if (lat === null || lng === null) {
+        dispLat.textContent = '--.------';
+        dispLng.textContent = '--.------';
+        dispAcc.textContent = '-- m';
+        mapLink.classList.add('hidden');
+        return;
+      }
+
+      dispLat.textContent = lat.toFixed(6);
+      dispLng.textContent = lng.toFixed(6);
+      dispAcc.textContent = `±${accuracy} m`;
+      mapLink.href = `https://www.google.com/maps?q=${lat},${lng}`;
+      mapLink.classList.remove('hidden');
+
+      const geo = evaluateGeofence(lat, lng);
+      const banner = document.getElementById('zone-banner');
+      const iconBox = document.getElementById('zone-icon-box');
+      const badge = document.getElementById('zone-badge');
+      const distEl = document.getElementById('zone-distance');
+      const detailEl = document.getElementById('zone-detail');
+
+      if (geo.inZone && geo.matchedLocation) {
+        banner.className = 'rounded-xl p-3.5 border bg-emerald-50/90 border-emerald-200 flex items-start sm:items-center justify-between gap-3';
+        iconBox.className = 'w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 mt-0.5 sm:mt-0';
+        badge.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-600 text-white';
+        badge.textContent = `IN-ZONE: ${geo.matchedLocation.name}`;
+        distEl.textContent = `(${formatDistance(geo.matchedLocation.distance)} away)`;
+        detailEl.textContent = `Verified within ${geo.matchedLocation.radius}m geofence radius.`;
+      } else if (geo.nearestLocation) {
+        banner.className = 'rounded-xl p-3.5 border bg-amber-50/90 border-amber-200 flex items-start sm:items-center justify-between gap-3';
+        iconBox.className = 'w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 mt-0.5 sm:mt-0';
+        badge.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-500 text-white';
+        badge.textContent = 'Field Visit / Out-of-Zone';
+        distEl.textContent = `Nearest: ${geo.nearestLocation.name} (${formatDistance(geo.nearestDistance)})`;
+        detailEl.textContent = 'Outside 200m office/site zone — punch will be logged as a Field Visit.';
+      }
+
+      // Render distances breakdown list
+      const listEl = document.getElementById('site-distances-list');
+      listEl.innerHTML = geo.allDistances
+        .map(
+          (item) => `
+          <div class="flex items-center justify-between px-3 py-2 rounded-xl border text-xs ${
+            item.distance <= item.radius
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900 font-semibold'
+              : 'bg-slate-50 border-slate-200/80 text-slate-600'
+          }">
+            <span class="truncate pr-2">${item.name}</span>
+            <span class="shrink-0 tabular-nums font-bold ${item.distance <= item.radius ? 'text-emerald-700' : 'text-slate-700'}">
+              ${formatDistance(item.distance)}
+            </span>
+          </div>
+        `
+        )
+        .join('');
+    }
+
+    /**
+     * Record a PUNCH IN or PUNCH OUT
+     */
+    function recordPunch(type) {
+      const staffName = document.getElementById('staff-name-input').value.trim();
+      if (!staffName) {
+        showToast('Name Required', 'Please select or enter your name before punching.', 'error');
+        document.getElementById('staff-name-input').focus();
+        return;
+      }
+
+      if (state.gps.lat === null || state.gps.lng === null) {
+        showToast(
+          'Waiting for GPS Location',
+          'Allow location permission or turn ON "Simulate GPS Location" for desktop testing.',
+          'error'
+        );
+        return;
+      }
+
+      const geo = evaluateGeofence(state.gps.lat, state.gps.lng);
+      const noteInput = document.getElementById('punch-note');
+      const note = noteInput.value.trim();
+
+      const newEntry = {
+        id: 'punch-' + Date.now(),
+        staffName,
+        type, // 'IN' or 'OUT'
+        timestamp: new Date().toISOString(),
+        lat: state.gps.lat,
+        lng: state.gps.lng,
+        accuracy: state.gps.accuracy,
+        inZone: geo.inZone,
+        zoneLabel: geo.inZone ? geo.matchedLocation.name : 'Field Visit / Out-of-Zone',
+        distanceMeters: geo.nearestDistance ?? 0,
+        note: note || (geo.inZone ? 'Regular Site/Office Attendance' : 'Client / Field Visit'),
+      };
+
+      state.logs.unshift(newEntry);
+      localStorage.setItem(STORAGE_KEYS.LOGS, JSON.stringify(state.logs));
+
+      // Haptic & Audio Feedback
+      if (navigator.vibrate) {
+        navigator.vibrate(type === 'IN' ? [60, 40, 60] : [120]);
+      }
+      playPunchSound(type);
+
+      // Clear note input after punch
+      noteInput.value = '';
+
+      showToast(
+        type === 'IN' ? `Punched In — ${staffName}` : `Punched Out — ${staffName}`,
+        `${newEntry.zoneLabel} • ${formatTime12h(newEntry.timestamp)}`,
+        'success'
+      );
+
+      renderStaffHistoryAndShift();
+    }
+
+    /**
+     * Render Today's Shift Summary & Staff Member's Personal History
+     */
+    function renderStaffHistoryAndShift() {
+      const staffName = state.activeStaff;
+      const shiftStaffLabel = document.getElementById('shift-staff-label');
+      const statusPill = document.getElementById('shift-status-pill');
+      const inTimeEl = document.getElementById('shift-in-time');
+      const outTimeEl = document.getElementById('shift-out-time');
+      const durationEl = document.getElementById('shift-duration');
+      const historyList = document.getElementById('staff-history-list');
+      const historyCount = document.getElementById('staff-history-count');
+
+      if (!staffName) {
+        shiftStaffLabel.textContent = 'Enter your name above';
+        statusPill.textContent = 'No Staff Selected';
+        statusPill.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-slate-700 text-slate-300';
+        inTimeEl.textContent = '--:--';
+        outTimeEl.textContent = '--:--';
+        durationEl.textContent = '0h 00m';
+        historyList.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">Select a team member to view punch logs.</p>`;
+        historyCount.textContent = '0 records';
+        return;
+      }
+
+      shiftStaffLabel.textContent = staffName;
+
+      const staffLogs = state.logs
+        .filter((l) => l.staffName.toLowerCase() === staffName.toLowerCase())
+        .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+      const todayStr = getLocalDateStr();
+      const todayLogs = staffLogs
+        .filter((l) => getLocalDateStr(new Date(l.timestamp)) === todayStr)
+        .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+
+      if (todayLogs.length === 0) {
+        statusPill.textContent = 'Not Punched In Today';
+        statusPill.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-slate-700 text-slate-300';
+        inTimeEl.textContent = '--:--';
+        outTimeEl.textContent = '--:--';
+        durationEl.textContent = '0h 00m';
+      } else {
+        const firstIn = todayLogs.find((l) => l.type === 'IN');
+        const outLogs = todayLogs.filter((l) => l.type === 'OUT');
+        const lastOut = outLogs.length ? outLogs[outLogs.length - 1] : null;
+        const latestPunch = todayLogs[todayLogs.length - 1];
+
+        inTimeEl.textContent = firstIn ? formatTime12h(firstIn.timestamp) : '--:--';
+        outTimeEl.textContent = lastOut ? formatTime12h(lastOut.timestamp) : '--:--';
+
+        if (latestPunch.type === 'IN') {
+          statusPill.textContent = 'On-Duty (Active)';
+          statusPill.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
+        } else {
+          statusPill.textContent = 'Shift Completed';
+          statusPill.className = 'px-2.5 py-1 rounded-full text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-400/40';
+        }
+
+        // Calculate working duration between first IN and (last OUT or current time)
+        if (firstIn) {
+          const startMs = new Date(firstIn.timestamp).getTime();
+          const endMs =
+            latestPunch.type === 'OUT' && lastOut
+              ? new Date(lastOut.timestamp).getTime()
+              : Date.now();
+          const diffMins = Math.max(0, Math.floor((endMs - startMs) / 60000));
+          const hrs = Math.floor(diffMins / 60);
+          const mins = diffMins % 60;
+          durationEl.textContent = `${hrs}h ${String(mins).padStart(2, '0')}m`;
+        }
+      }
+
+      // Render Recent Punches List
+      historyCount.textContent = `${staffLogs.length} record${staffLogs.length === 1 ? '' : 's'}`;
+      if (staffLogs.length === 0) {
+        historyList.innerHTML = `
+          <div class="text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+            <p class="text-xs font-medium text-slate-500">No punches recorded yet for <strong>${staffName}</strong>.</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">Tap PUNCH IN above to log your attendance.</p>
+          </div>
+        `;
+        return;
+      }
+
+      historyList.innerHTML = staffLogs
+        .slice(0, 10)
+        .map((log) => {
+          const isIn = log.type === 'IN';
+          const mapsUrl = `https://www.google.com/maps?q=${log.lat},${log.lng}`;
+          return `
+            <div class="p-3 rounded-xl border border-slate-200/90 bg-slate-50/60 flex items-center justify-between gap-3">
+              <div class="min-w-0 space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold tracking-wide ${
+                    isIn ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                  }">
+                    PUNCH ${log.type}
+                  </span>
+                  <span class="text-xs font-bold text-slate-800 tabular-nums">${formatTime12h(log.timestamp)}</span>
+                  <span class="text-[11px] text-slate-400">• ${formatDateShort(log.timestamp)}</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                    log.inZone
+                      ? 'bg-teal-50 text-teal-700 border border-teal-200'
+                      : 'bg-amber-50 text-amber-700 border border-amber-200'
+                  }">
+                    ${log.zoneLabel}
+                  </span>
+                  <span class="text-[11px] text-slate-500 truncate">${log.note || ''}</span>
+                </div>
+              </div>
+
+              <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer"
+                class="shrink-0 inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-700 border border-slate-200 hover:border-emerald-300 text-xs font-semibold shadow-2xs transition-colors"
+                title="Open exact coordinates in Google Maps">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                </svg>
+                <span>Map</span>
+              </a>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    /**
+     * =========================================================
+     * ADMIN VIEW LOGIC: KPIs, FILTERS, LOGS, CSV EXPORT
+     * =========================================================
+     */
+    function populateStaffFilterDropdown() {
+      const select = document.getElementById('filter-staff');
+      const current = select.value;
+      const uniqueStaff = Array.from(new Set(state.logs.map((l) => l.staffName))).sort();
+
+      select.innerHTML = `<option value="ALL">All Staff Members (${uniqueStaff.length})</option>`;
+      uniqueStaff.forEach((name) => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        select.appendChild(opt);
+      });
+
+      if (uniqueStaff.includes(current)) {
+        select.value = current;
+      }
+    }
+
+    function renderAdminKPIs() {
+      const todayStr = getLocalDateStr();
+      const todayLogs = state.logs.filter((l) => getLocalDateStr(new Date(l.timestamp)) === todayStr);
+
+      // Determine active staff (whose latest punch today is 'IN')
+      const latestByStaff = {};
+      [...todayLogs]
+        .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp))
+        .forEach((log) => {
+          latestByStaff[log.staffName] = log.type;
+        });
+
+      const activeOnDutyCount = Object.values(latestByStaff).filter((t) => t === 'IN').length;
+      const inZoneCount = todayLogs.filter((l) => l.inZone).length;
+      const fieldVisitCount = todayLogs.filter((l) => !l.inZone).length;
+
+      document.getElementById('kpi-total-today').textContent = todayLogs.length;
+      document.getElementById('kpi-active-staff').textContent = activeOnDutyCount;
+      document.getElementById('kpi-in-zone').textContent = inZoneCount;
+      document.getElementById('kpi-field-visits').textContent = fieldVisitCount;
+    }
+
+    function getFilteredAdminLogs() {
+      const dateVal = document.getElementById('filter-date').value;
+      const staffVal = document.getElementById('filter-staff').value;
+      const typeVal = document.getElementById('filter-type').value;
+
+      return state.logs
+        .filter((log) => {
+          if (dateVal && getLocalDateStr(new Date(log.timestamp)) !== dateVal) return false;
+          if (staffVal !== 'ALL' && log.staffName !== staffVal) return false;
+          if (typeVal !== 'ALL' && log.type !== typeVal) return false;
+          return true;
+        })
+        .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+    }
+
+    function resetAdminFilters() {
+      document.getElementById('filter-date').value = '';
+      document.getElementById('filter-staff').value = 'ALL';
+      document.getElementById('filter-type').value = 'ALL';
+      renderAdminLogs();
+    }
+
+    function renderAdminLogs() {
+      const filtered = getFilteredAdminLogs();
+      document.getElementById('admin-logs-count').textContent = `${filtered.length} entr${filtered.length === 1 ? 'y' : 'ies'}`;
+
+      const tbody = document.getElementById('admin-table-body');
+      const mobileCards = document.getElementById('admin-mobile-cards');
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="7" class="py-8 text-center text-slate-400 font-medium">
+              No attendance logs match the selected filters.
+            </td>
+          </tr>
+        `;
+        mobileCards.innerHTML = `
+          <div class="p-6 text-center text-xs text-slate-400 font-medium">
+            No attendance logs match the selected filters.
+          </div>
+        `;
+        return;
+      }
+
+      // Desktop Rows
+      tbody.innerHTML = filtered
+        .map((log) => {
+          const isIn = log.type === 'IN';
+          const mapsUrl = `https://www.google.com/maps?q=${log.lat},${log.lng}`;
+          return `
+            <tr class="hover:bg-slate-50/90 transition-colors">
+              <td class="py-3.5 px-4 font-bold text-slate-900">${log.staffName}</td>
+              <td class="py-3.5 px-4">
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
+                  isIn ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                }">
+                  ${log.type}
+                </span>
+              </td>
+              <td class="py-3.5 px-4 tabular-nums">
+                <div class="font-semibold text-slate-800">${formatTime12h(log.timestamp)}</div>
+                <div class="text-[11px] text-slate-400">${formatDateShort(log.timestamp)}</div>
+              </td>
+              <td class="py-3.5 px-4">
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                  log.inZone
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                }">
+                  ${log.zoneLabel}
+                </span>
+              </td>
+              <td class="py-3.5 px-4 tabular-nums text-[11px] text-slate-600">
+                ${log.lat.toFixed(5)}, ${log.lng.toFixed(5)}
+              </td>
+              <td class="py-3.5 px-4 text-slate-600 max-w-[180px] truncate" title="${log.note || ''}">
+                ${log.note || '-'}
+              </td>
+              <td class="py-3.5 px-4 text-right">
+                <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer"
+                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold transition-colors">
+                  <span>View on Google Maps</span>
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                  </svg>
+                </a>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      // Mobile Cards
+      mobileCards.innerHTML = filtered
+        .map((log) => {
+          const isIn = log.type === 'IN';
+          const mapsUrl = `https://www.google.com/maps?q=${log.lat},${log.lng}`;
+          return `
+            <div class="p-4 space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="font-bold text-sm text-slate-900">${log.staffName}</span>
+                    <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
+                      isIn ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                    }">
+                      PUNCH ${log.type}
+                    </span>
+                  </div>
+                  <div class="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                    ${formatDateShort(log.timestamp)} • <strong class="text-slate-700">${formatTime12h(log.timestamp)}</strong>
+                  </div>
+                </div>
+
+                <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer"
+                  class="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-semibold shadow-2xs">
+                  <span>Google Maps</span>
+                  <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                  </svg>
+                </a>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                  log.inZone
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                }">
+                  ${log.zoneLabel}
+                </span>
+                <span class="text-[11px] text-slate-400 tabular-nums">(${log.lat.toFixed(5)}, ${log.lng.toFixed(5)})</span>
+              </div>
+
+              ${
+                log.note
+                  ? `<div class="text-xs text-slate-600 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100">${log.note}</div>`
+                  : ''
+              }
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    /**
+     * Export Filtered Logs to CSV (Compatible with Google Sheets & Excel)
+     */
+    function exportCSV() {
+      const rows = getFilteredAdminLogs();
+      if (!rows.length) {
+        showToast('Nothing to Export', 'No attendance records match the current filter.', 'error');
+        return;
+      }
+
+      const headers = [
+        'Staff Name',
+        'Punch Type',
+        'Date',
+        'Time',
+        'Zone Status',
+        'In Geofence',
+        'Latitude',
+        'Longitude',
+        'Note',
+        'Google Maps URL',
+      ];
+
+      const escapeCSV = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+
+      const csvLines = [
+        headers.join(','),
+        ...rows.map((r) =>
+          [
+            escapeCSV(r.staffName),
+            escapeCSV(r.type),
+            escapeCSV(getLocalDateStr(new Date(r.timestamp))),
+            escapeCSV(formatTime12h(r.timestamp)),
+            escapeCSV(r.zoneLabel),
+            escapeCSV(r.inZone ? 'Yes' : 'No'),
+            r.lat,
+            r.lng,
+            escapeCSV(r.note),
+            escapeCSV(`https://www.google.com/maps?q=${r.lat},${r.lng}`),
+          ].join(',')
+        ),
+      ];
+
+      const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `Marvel_City_Attendance_${getLocalDateStr()}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      showToast('CSV Exported', `Downloaded ${rows.length} attendance records.`, 'success');
+    }
+
+    /**
+     * Clear Demo Data Modal Controls
+     */
+    function confirmClearDemoData() {
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('confirm-modal').classList.add('hidden');
+    }
+
+    function executeClearData() {
+      state.logs = [];
+      localStorage.setItem(STORAGE_KEYS.LOGS, JSON.stringify([]));
+      closeConfirmModal();
+      populateStaffFilterDropdown();
+      renderAdminKPIs();
+      renderAdminLogs();
+      renderStaffHistoryAndShift();
+      showToast('Logs Cleared', 'All demo and test attendance logs have been removed.', 'info');
+    }
+
+    /**
+     * =========================================================
+     * LOCATIONS GEOFENCE CONFIGURATOR MODAL LOGIC
+     * =========================================================
+     */
+    function openLocationsModal() {
+      renderLocationsModalList();
+      document.getElementById('locations-modal').classList.remove('hidden');
+    }
+
+    function closeLocationsModal() {
+      resetLocationForm();
+      document.getElementById('locations-modal').classList.add('hidden');
+    }
+
+    function renderLocationsModalList() {
+      const container = document.getElementById('locations-list');
+      container.innerHTML = state.locations
+        .map(
+          (loc) => `
+          <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="text-xs font-bold text-slate-900 truncate">${loc.name}</div>
+              <div class="text-[11px] text-slate-500 tabular-nums mt-0.5">
+                Lat: ${loc.lat} • Lng: ${loc.lng} • Radius: <strong>${loc.radius}m</strong>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="editLocation('${loc.id}')"
+                class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-emerald-50 text-emerald-700 border border-slate-200 text-[11px] font-semibold">
+                Edit
+              </button>
+              <button type="button" onclick="deleteLocation('${loc.id}')"
+                class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 text-[11px] font-semibold">
+                Delete
+              </button>
+            </div>
+          </div>
+        `
+        )
+        .join('');
+    }
+
+    function fillCurrentGPSIntoForm() {
+      if (state.gps.lat === null || state.gps.lng === null) {
+        showToast('No Active GPS', 'Wait for GPS lock or turn on Simulate GPS first.', 'error');
+        return;
+      }
+      document.getElementById('loc-lat').value = state.gps.lat;
+      document.getElementById('loc-lng').value = state.gps.lng;
+      showToast('Coordinates Filled', 'Inserted your current GPS Latitude & Longitude.', 'info');
+    }
+
+    function saveLocation(event) {
+      event.preventDefault();
+      const editId = document.getElementById('loc-edit-id').value;
+      const name = document.getElementById('loc-name').value.trim();
+      const lat = parseFloat(document.getElementById('loc-lat').value);
+      const lng = parseFloat(document.getElementById('loc-lng').value);
+      const radius = parseInt(document.getElementById('loc-radius').value, 10) || 200;
+
+      if (!name || isNaN(lat) || isNaN(lng)) return;
+
+      if (editId) {
+        const idx = state.locations.findIndex((l) => l.id === editId);
+        if (idx !== -1) {
+          state.locations[idx] = { id: editId, name, lat, lng, radius };
+        }
+        showToast('Location Updated', `${name} geofence saved.`, 'success');
+      } else {
+        state.locations.push({
+          id: 'loc-' + Date.now(),
+          name,
+          lat,
+          lng,
+          radius,
+        });
+        showToast('Location Added', `${name} added to geofence zones.`, 'success');
+      }
+
+      localStorage.setItem(STORAGE_KEYS.LOCATIONS, JSON.stringify(state.locations));
+      resetLocationForm();
+      renderLocationsModalList();
+      populateSimDropdown();
+      renderCoordinatesAndGeofence();
+    }
+
+    function editLocation(id) {
+      const loc = state.locations.find((l) => l.id === id);
+      if (!loc) return;
+      document.getElementById('loc-edit-id').value = loc.id;
+      document.getElementById('loc-name').value = loc.name;
+      document.getElementById('loc-lat').value = loc.lat;
+      document.getElementById('loc-lng').value = loc.lng;
+      document.getElementById('loc-radius').value = loc.radius;
+      document.getElementById('loc-form-title').textContent = 'Edit Geofence Location';
+      document.getElementById('loc-cancel-edit').classList.remove('hidden');
+    }
+
+    function deleteLocation(id) {
+      if (state.locations.length <= 1) {
+        showToast('Cannot Delete', 'At least one office or site location must remain.', 'error');
+        return;
+      }
+      state.locations = state.locations.filter((l) => l.id !== id);
+      localStorage.setItem(STORAGE_KEYS.LOCATIONS, JSON.stringify(state.locations));
+      renderLocationsModalList();
+      populateSimDropdown();
+      renderCoordinatesAndGeofence();
+      showToast('Location Removed', 'Geofence site deleted.', 'info');
+    }
+
+    function resetLocationForm() {
+      document.getElementById('loc-edit-id').value = '';
+      document.getElementById('location-form').reset();
+      document.getElementById('loc-radius').value = 200;
+      document.getElementById('loc-form-title').textContent = 'Add New Site / Office Location';
+      document.getElementById('loc-cancel-edit').classList.add('hidden');
+    }
+
+    function restoreDefaultLocations() {
+      state.locations = [...DEFAULT_LOCATIONS];
+      localStorage.setItem(STORAGE_KEYS.LOCATIONS, JSON.stringify(state.locations));
+      resetLocationForm();
+      renderLocationsModalList();
+      populateSimDropdown();
+      renderCoordinatesAndGeofence();
+      showToast('Defaults Restored', 'Marvel City Trichy Head Office & 4 Sites restored.', 'success');
+    }
+
+    /**
+     * Live Header Clock Updater
+     */
+    function startLiveClock() {
+      const update = () => {
+        const now = new Date();
+        document.getElementById('clock-time').textContent = now.toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        });
+        document.getElementById('clock-date').textContent = now.toLocaleDateString('en-IN', {
+          weekday: 'short',
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        });
+      };
+      update();
+      setInterval(update, 1000);
+    }
+
+    /**
+     * Bootstrap Application on Window Load
+     */
+    window.addEventListener('DOMContentLoaded', () => {
+      initData();
+      startLiveClock();
+
+      // Set initial staff name & highlight preset
+      document.getElementById('staff-name-input').value = state.activeStaff;
+      highlightActivePreset(state.activeStaff);
+
+      // Default Admin date filter to Today
+      document.getElementById('filter-date').value = getLocalDateStr();
+
+      populateSimDropdown();
+      renderStaffHistoryAndShift();
+      startLiveGPS();
+    });
+  </script>
+</body>
+</html>
