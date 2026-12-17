@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Marvel City Properties - GPS Attendance</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #f3f6f4; color: #14261c; padding: 16px; }
+    .app { max-width: 480px; margin: 0 auto; background: #fff; border-radius: 16px; padding: 18px; box-shadow: 0 6px 24px rgba(0,0,0,0.08); }
+    h1 { margin: 0 0 4px; font-size: 20px; color: #0f5132; }
+    .sub { font-size: 13px; color: #52665b; margin-bottom: 14px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .tab { flex: 1; padding: 10px; border: 1px solid #d1dbd5; background: #f8faf9; border-radius: 10px; font-weight: 600; cursor: pointer; }
+    .tab.active { background: #0f5132; color: #fff; border-color: #0f5132; }
+    label { display: block; font-size: 12px; font-weight: 600; margin: 10px 0 4px; color: #34473c; }
+    input, select, textarea { width: 100%; padding: 10px 12px; border: 1px solid #cbd5cf; border-radius: 10px; font-size: 14px; }
+    .gps-box { background: #eef7f2; border: 1px solid #b7dec9; border-radius: 12px; padding: 12px; margin-top: 14px; font-size: 13px; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; margin-top: 6px; }
+    .in-zone { background: #d1e7dd; color: #0a3622; }
+    .out-zone { background: #fff3cd; color: #664d03; }
+    .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+    button.punch-in { background: #198754; color: #fff; border: none; padding: 14px; border-radius: 12px; font-weight: 700; font-size: 15px; cursor: pointer; }
+    button.punch-out { background: #dc3545; color: #fff; border: none; padding: 14px; border-radius: 12px; font-weight: 700; font-size: 15px; cursor: pointer; }
+    .btn-sec { background: #e9efec; color: #14261c; border: none; padding: 9px 12px; border-radius: 9px; font-weight: 600; font-size: 13px; cursor: pointer; margin-top: 8px; }
+    .log-item { border: 1px solid #e2e8e4; border-radius: 12px; padding: 12px; margin-bottom: 10px; font-size: 13px; }
+    .log-top { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 4px; }
+    a.map-link { display: inline-block; margin-top: 6px; color: #0f5132; font-weight: 600; text-decoration: none; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <h1>Marvel City Properties</h1>
+  <div class="sub">GPS Location Attendance Punch</div>
+
+  <div class="tabs">
+    <button class="tab active" id="tabPunch" onclick="showTab('punch')">Staff Punch</button>
+    <button class="tab" id="tabAdmin" onclick="showTab('admin')">Admin Logs</button>
+  </div>
+
+  <div id="punchView">
+    <label>Staff Name</label>
+    <input id="staffName" placeholder="Enter staff name (e.g. Karthik - Sales)" />
+
+    <label>Assigned Site / Office</label>
+    <select id="siteSelect" onchange="updateDistance()"></select>
+
+    <label>Note / Visit Details (Optional)</label>
+    <input id="noteInput" placeholder="e.g. Vayalur site visit or Chathiram office" />
+
+    <div class="gps-box">
+      <div><strong>Live GPS:</strong> <span id="gpsStatus">Fetching location...</span></div>
+      <div id="coordsText" style="margin-top:4px; color:#34473c;">Lat: -- , Lng: --</div>
+      <div id="zoneBadge" class="badge out-zone">Checking zone...</div>
+      <div><button type="button" class="btn-sec" onclick="fetchGPS()">Refresh GPS</button></div>
+    </div>
+
+    <div class="btns">
+      <button type="button" class="punch-in" onclick="recordPunch('PUNCH IN')">PUNCH IN</button>
+      <button type="button" class="punch-out" onclick="recordPunch('PUNCH OUT')">PUNCH OUT</button>
+    </div>
+  </div>
+
+  <div id="adminView" class="hidden">
+    <label>Office / Site Coordinates (Lat, Lng, Radius in meters)</label>
+    <select id="editSiteSelect" onchange="loadSiteEditor()" style="margin-bottom:8px;"></select>
+    <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;">
+      <input id="editLat" placeholder="Latitude" />
+      <input id="editLng" placeholder="Longitude" />
+      <input id="editRadius" type="number" placeholder="Radius (m)" />
+    </div>
+    <button type="button" class="btn-sec" onclick="useCurrentForSite()">Use Current GPS for Site</button>
+    <button type="button" class="btn-sec" onclick="saveSiteConfig()">Save Site</button>
+    <button type="button" class="btn-sec" onclick="exportCSV()">Export CSV</button>
+
+    <hr style="margin:14px 0; border:none; border-top:1px solid #e2e8e4;" />
+    <div id="logsList"></div>
+  </div>
+</div>
+
+<script>
+  const SITES_KEY = 'marvel_gps_sites_v1';
+  const LOGS_KEY = 'marvel_gps_logs_v1';
+
+  const defaultSites = [
+    { name: 'Trichy Head Office (Chathiram)', lat: 10.8336, lng: 78.6939, radius: 250 },
+    { name: 'Vayalur Layout Site', lat: 10.8180, lng: 78.6350, radius: 400 },
+    { name: 'Kalkandarkottai / Panjapur Site', lat: 10.7750, lng: 78.7050, radius: 400 }
+  ];
+
+  let currentGPS = null;
+
+  function getSites() {
+    try { return JSON.parse(localStorage.getItem(SITES_KEY)) || defaultSites; }
+    catch { return defaultSites; }
+  }
+  function saveSites(sites) { localStorage.setItem(SITES_KEY, JSON.stringify(sites)); }
+  function getLogs() {
+    try { return JSON.parse(localStorage.getItem(LOGS_KEY)) || []; }
+    catch { return []; }
+  }
+  function saveLogs(logs) { localStorage.setItem(LOGS_KEY, JSON.stringify(logs)); }
+
+  function distanceMeters(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+    const toRad = d => d * Math.PI / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;
+    return Math.round(2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)));
+  }
+
+  function populateSites() {
+    const sites = getSites();
+    const sel = document.getElementById('siteSelect');
+    const editSel = document.getElementById('editSiteSelect');
+    const prev = sel.value;
+    sel.innerHTML = '';
+    editSel.innerHTML = '';
+    sites.forEach((s, idx) => {
+      sel.add(new Option(s.name, idx));
+      editSel.add(new Option(s.name, idx));
+    });
+    if (prev && sites[prev]) sel.value = prev;
+    loadSiteEditor();
+    updateDistance();
+  }
+
+  function loadSiteEditor() {
+    const sites = getSites();
+    const s = sites[document.getElementById('editSiteSelect').value || 0];
+    if (!s) return;
+    document.getElementById('editLat').value = s.lat;
+    document.getElementById('editLng').value = s.lng;
+    document.getElementById('editRadius').value = s.radius;
+  }
+
+  function useCurrentForSite() {
+    if (!currentGPS) return alert('GPS not ready yet. Tap Refresh GPS first.');
+    document.getElementById('editLat').value = currentGPS.lat.toFixed(6);
+    document.getElementById('editLng').value = currentGPS.lng.toFixed(6);
+  }
+
+  function saveSiteConfig() {
+    const sites = getSites();
+    const idx = document.getElementById('editSiteSelect').value || 0;
+    const lat = parseFloat(document.getElementById('editLat').value);
+    const lng = parseFloat(document.getElementById('editLng').value);
+    const radius = parseInt(document.getElementById('editRadius').value, 10) || 250;
+    if (isNaN(lat) || isNaN(lng)) return alert('Enter valid latitude and longitude.');
+    sites[idx] = { ...sites[idx], lat, lng, radius };
+    saveSites(sites);
+    populateSites();
+    alert('Site coordinates saved.');
+  }
+
+  function fetchGPS() {
+    const status = document.getElementById('gpsStatus');
+    if (!navigator.geolocation) {
+      status.textContent = 'GPS not supported on this browser';
+      return;
+    }
+    status.textContent = 'Getting exact GPS...';
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        currentGPS = {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          acc: Math.round(pos.coords.accuracy)
+        };
+        status.textContent = `Locked (±${currentGPS.acc}m)`;
+        document.getElementById('coordsText').textContent =
+          `Lat: ${currentGPS.lat.toFixed(6)}, Lng: ${currentGPS.lng.toFixed(6)}`;
+        updateDistance();
+      },
+      err => {
+        status.textContent = `Location denied/error: ${err.message}`;
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  }
+
+  function updateDistance() {
+    const badge = document.getElementById('zoneBadge');
+    const sites = getSites();
+    const site = sites[document.getElementById('siteSelect').value || 0];
+    if (!currentGPS || !site) {
+      badge.textContent = 'Waiting for GPS...';
+      badge.className = 'badge out-zone';
+      return;
+    }
+    const dist = distanceMeters(currentGPS.lat, currentGPS.lng, site.lat, site.lng);
+    const inside = dist <= site.radius;
+    badge.textContent = inside
+      ? `IN-ZONE (${dist}m from ${site.name})`
+      : `OUT-OF-ZONE / FIELD (${dist}m from ${site.name})`;
+    badge.className = `badge ${inside ? 'in-zone' : 'out-zone'}`;
+  }
+
+  function recordPunch(type) {
+    const name = document.getElementById('staffName').value.trim();
+    if (!name) return alert('Please enter staff name.');
+    if (!currentGPS) return alert('Please allow GPS location first.');
+
+    const sites = getSites();
+    const site = sites[document.getElementById('siteSelect').value || 0];
+    const dist = distanceMeters(currentGPS.lat, currentGPS.lng, site.lat, site.lng);
+    const status = dist <= site.radius ? 'IN-ZONE' : 'FIELD / OUT-OF-ZONE';
+    const note = document.getElementById('noteInput').value.trim();
+
+    const logs = getLogs();
+    logs.unshift({
+      id: Date.now(),
+      time: new Date().toLocaleString('en-IN'),
+      staff: name,
+      type,
+      site: site.name,
+      distanceM: dist,
+      status,
+      lat: currentGPS.lat.toFixed(6),
+      lng: currentGPS.lng.toFixed(6),
+      note
+    });
+    saveLogs(logs);
+    document.getElementById('noteInput').value = '';
+    alert(`${type} recorded for ${name} (${status}, ${dist}m).`);
+  }
+
+  function renderLogs() {
+    const list = document.getElementById('logsList');
+    const logs = getLogs();
+    if (!logs.length) {
+      list.innerHTML = '<p style="color:#666; font-size:13px;">No punch records yet.</p>';
+      return;
+    }
+    list.innerHTML = logs.map(l => `
+      <div class="log-item">
+        <div class="log-top">
+          <span>${l.staff} — ${l.type}</span>
+          <span>${l.status}</span>
+        </div>
+        <div>${l.time} • ${l.distanceM}m from ${l.site}</div>
+        <div>Coords: ${l.lat}, ${l.lng}</div>
+        ${l.note ? `<div>Note: ${l.note}</div>` : ''}
+        <a class="map-link" target="_blank" href="https://www.google.com/maps?q=${l.lat},${l.lng}">Open in Google Maps →</a>
+      </div>
+    `).join('');
+  }
+
+  function exportCSV() {
+    const logs = getLogs();
+    if (!logs.length) return alert('No logs to export.');
+    const headers = ['Time','Staff','Type','Site','Distance_m','Status','Lat','Lng','Note','Map_Link'];
+    const rows = logs.map(l => [
+      l.time, l.staff, l.type, l.site, l.distanceM, l.status, l.lat, l.lng,
+      `"${(l.note || '').replace(/"/g, '""')}"`,
+      `https://www.google.com/maps?q=${l.lat},${l.lng}`
+    ].join(','));
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'marvel-city-attendance.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function showTab(tab) {
+    const isPunch = tab === 'punch';
+    document.getElementById('punchView').classList.toggle('hidden', !isPunch);
+    document.getElementById('adminView').classList.toggle('hidden', isPunch);
+    document.getElementById('tabPunch').classList.toggle('active', isPunch);
+    document.getElementById('tabAdmin').classList.toggle('active', !isPunch);
+    if (!isPunch) renderLogs();
+  }
+
+  populateSites();
+  fetchGPS();
+</script>
+</body>
+</html>
